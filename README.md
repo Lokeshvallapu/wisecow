@@ -1,28 +1,46 @@
-# Cow wisdom web server
+# Wisecow on Kubernetes
 
-## Prerequisites
+Containerised deployment of the [Wisecow](https://github.com/nyrahul/wisecow) app with a CI/CD pipeline and TLS.
 
-```
-sudo apt install fortune-mod cowsay -y
-```
+## What is included
+- `Dockerfile`: Ubuntu 22.04 image with fortune-mod, fortunes-min, cowsay and netcat; runs as a non-root user
+- `k8s/`: Deployment (2 replicas, probes, resource limits), Service, and TLS Ingress
+- `.github/workflows/ci-cd.yaml`: build and push the image, then deploy
+- `scripts/`: Problem 2 Bash scripts
 
-## How to use?
+## Build and run locally
+    docker build -t wisecow:local .
+    docker run -d -p 4499:4499 --name wisecow wisecow:local
+    curl http://127.0.0.1:4499
 
-1. Run `./wisecow.sh`
-2. Point the browser to server port (default 4499)
+## Deploy to Kubernetes
+    kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
+    kubectl get pods
 
-## What to expect?
-![wisecow](https://github.com/nyrahul/wisecow/assets/9133227/8d6bfde3-4a5a-480e-8d55-3fef60300d98)
+## TLS
+TLS terminates at the NGINX Ingress. A self-signed certificate for `wisecow.local` is stored as a Kubernetes TLS secret (key and cert are not committed).
 
-# Problem Statement
-Deploy the wisecow application as a k8s app
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout tls.key -out tls.crt -subj "/CN=wisecow.local/O=wisecow"
+    kubectl create secret tls wisecow-tls --cert=tls.crt --key=tls.key
+    kubectl apply -f k8s/ingress.yaml
+    kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8443:443
+    curl -k --resolve wisecow.local:8443:127.0.0.1 https://wisecow.local:8443
 
-## Requirement
-1. Create Dockerfile for the image and corresponding k8s manifest to deploy in k8s env. The wisecow service should be exposed as k8s service.
-2. Github action for creating new image when changes are made to this repo
-3. [Challenge goal]: Enable secure TLS communication for the wisecow app.
+## CI/CD
+On every push to `main`:
+1. `build-and-push` (GitHub-hosted) builds the image and pushes the `latest` and commit-SHA tags to Docker Hub.
+2. `deploy` (self-hosted runner with access to the local cluster) applies the manifests, sets the image to the commit SHA, and waits for the rollout.
 
-## Expected Artifacts
-1. Github repo containing the app with corresponding dockerfile, k8s manifest, any other artifacts needed.
-2. Github repo with corresponding github action.
-3. Github repo should be kept private and the access should be enabled for following github IDs: nyrahul
+Required secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
+
+## Problem 2 scripts
+- `scripts/health_monitor.sh`: checks CPU, memory, disk and process count against thresholds and logs alerts. Run it on a Linux host, or in a container.
+- `scripts/app_health_check.sh <url>`: reports UP (HTTP 2xx/3xx) or DOWN.
+
+## Screenshots
+
+![Actions](screenshots/actions-green.png)
+![Kubernetes resources](screenshots/kubectl-resources.png)
+![HTTPS](screenshots/https-cow.png)
+![Health monitor](screenshots/health-monitor.png)
+![App health check](screenshots/app-health-check.png)
