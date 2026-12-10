@@ -44,3 +44,8 @@ Required secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
 ![HTTPS](screenshots/https-cow.png)
 ![Health monitor](screenshots/health-monitor.png)
 ![App health check](screenshots/app-health-check.png)
+
+## Sample output
+The app returns a random fortune each time it is called:
+
+![Sample output](screenshots/sampleoutput.png)
